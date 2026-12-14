@@ -22,7 +22,7 @@ http = "1.1"
 # Database
 # Nota: usa kv-mem para desarrollo rápido. Para producción con persistencia,
 # usa kv-rocksdb después de instalar: base-devel, clang, cmake
-surrealdb = { version = "3.3", features = ["kv-mem", "protocol-ws", "protocol-http"] }
+surrealdb = { version = "1.5", features = ["kv-mem", "protocol-ws", "protocol-http"] }
 
 # Serialization
 serde = { version = "1.0", features = ["derive"] }
@@ -36,7 +36,7 @@ ndarray = "0.17"
 petgraph = "0.8"
 
 # Cache
-lru = "0.18"
+lru = "0.19"
 lazy_static = "1.5"
 
 # HTTP Client (para búsqueda web en fase REM)
@@ -72,7 +72,7 @@ pdf-extract = { version = "0.12", optional = true }
 
 # Clustering algorithms para RAPTOR
 linfa = { version = "0.9", optional = true }
-linfa-clustering = { version = "0.8", optional = true }
+linfa-clustering = { version = "0.9", optional = true }
 
 # GGUF model parsing
 byteorder = "1.5"
