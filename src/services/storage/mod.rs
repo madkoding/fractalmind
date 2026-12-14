@@ -150,7 +150,7 @@ impl StorageManager {
         // Calculate checksum
         let mut hasher = Sha256::new();
         hasher.update(data);
-        let checksum = format!("{:x}", hasher.finalize());
+        let checksum = to_hex(&hasher.finalize());
 
         // Verify checksum if provided
         if let Some(expected) = expected_checksum {
@@ -252,7 +252,7 @@ impl StorageManager {
             hasher.update(&buffer[..bytes_read]);
         }
 
-        Ok(format!("{:x}", hasher.finalize()))
+        Ok(to_hex(&hasher.finalize()))
     }
 
     /// Clean up temporary files for an upload
@@ -346,10 +346,32 @@ impl Default for StorageManager {
     }
 }
 
+/// Encodes a digest as a lowercase hex string.
+///
+/// `sha2` 0.11 digests no longer implement `LowerHex`, so the bytes are formatted one by one.
+fn to_hex(bytes: &[u8]) -> String {
+    use std::fmt::Write;
+    bytes
+        .iter()
+        .fold(String::with_capacity(bytes.len() * 2), |mut out, b| {
+            let _ = write!(out, "{b:02x}");
+            out
+        })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use tempfile::TempDir;
+
+    #[test]
+    fn test_to_hex_matches_known_sha256() {
+        let digest = Sha256::digest(b"abc");
+        assert_eq!(
+            to_hex(&digest),
+            "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+        );
+    }
 
     async fn test_storage_manager() -> (StorageManager, TempDir) {
         let temp_dir = TempDir::new().unwrap();
