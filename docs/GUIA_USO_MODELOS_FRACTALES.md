@@ -6,7 +6,7 @@
 
 ```bash
 # Terminal 1: Iniciar SurrealDB
-surreal start --log trace --user root --pass root file://fractalmind.db
+surreal start --log trace --user root --pass root surrealkv://fractalmind.surrealkv
 
 # Terminal 2: Iniciar el servidor Rust
 cd fractalmind

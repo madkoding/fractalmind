@@ -70,7 +70,7 @@ PATCH  /v1/memory      # Manual knowledge updates/corrections
 
 SurrealDB must use **persistent storage** (not in-memory):
 ```bash
-surreal start --log trace --user root --pass root file://fractalmind.db
+surreal start --log trace --user root --pass root surrealkv://fractalmind.surrealkv
 ```
 
 Enable HNSW indexing for vector search directly on disk to avoid RAM overflow.

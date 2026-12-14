@@ -589,7 +589,7 @@ stateDiagram-v2
 
 ### Persistencia
 
-- **SurrealDB file://**: Base de datos en disco (no in-memory)
+- **SurrealDB surrealkv://**: Base de datos en disco (no in-memory)
 - **HNSW en disco**: Índices vectoriales sin sobrecargar RAM
 - **Namespaces aislados**: user_* vs global_knowledge
 

@@ -379,7 +379,7 @@ cargo test
 
 # Tests de integración con DB real
 # Primero iniciar SurrealDB:
-# surreal start --log trace --user root --pass root file://fractalmind.db
+# surreal start --log trace --user root --pass root surrealkv://fractalmind.surrealkv
 cargo test --test integration_handlers -- --ignored
 ```
 

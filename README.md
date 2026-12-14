@@ -80,7 +80,7 @@ cd fractalmind
 ```
 
 **Docker Services:**
-- **SurrealDB** (port 8000): Database with persistent file storage in `./data/surrealdb/fractalmind.db`
+- **SurrealDB 4.1** (port 8000): Database with persistent SurrealKV storage in `./data/surrealdb/fractalmind.surrealkv`
 - **SearXNG** (port 18080): Local web search for REM phase (`8080` inside Docker network)
 - **FractalMind API** (port 12000): Main API server (`9000` inside Docker network)
 
@@ -90,7 +90,7 @@ cd fractalmind
 - **Cost: $0/month** (free tier)
 
 **Data Persistence:**
-- All database data is stored in `./data/surrealdb/fractalmind.db` on your host machine
+- All database data is stored in `./data/surrealdb/fractalmind.surrealkv` on your host machine
 - Survives container restarts and updates
 - Backup: copy the `data/surrealdb/` directory
 
