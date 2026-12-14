@@ -3,11 +3,12 @@
 #![allow(dead_code)]
 
 use std::sync::Arc;
-use surrealdb::sql::Thing;
+use surrealdb::types::RecordId;
 use tracing::{debug, info};
 
 use super::config::{CacheConfig, CacheMetrics};
 use super::lru_cache::ThreadSafeLruCache;
+use crate::db::surreal::record_id_to_string;
 use crate::models::FractalNode;
 
 /// Specialized cache for FractalNodes
@@ -38,7 +39,7 @@ impl NodeCache {
     }
 
     /// Gets a node by its database ID
-    pub fn get(&self, id: &Thing) -> Option<FractalNode> {
+    pub fn get(&self, id: &RecordId) -> Option<FractalNode> {
         let key = Self::thing_to_key(id);
         debug!("Cache lookup for node: {}", key);
         self.cache.get(&key)
@@ -84,13 +85,13 @@ impl NodeCache {
     }
 
     /// Removes a node from the cache by ID
-    pub fn remove(&self, id: &Thing) -> Option<FractalNode> {
+    pub fn remove(&self, id: &RecordId) -> Option<FractalNode> {
         let key = Self::thing_to_key(id);
         self.cache.remove(&key)
     }
 
     /// Checks if a node is in the cache
-    pub fn contains(&self, id: &Thing) -> bool {
+    pub fn contains(&self, id: &RecordId) -> bool {
         let key = Self::thing_to_key(id);
         self.cache.contains(&key)
     }
@@ -140,9 +141,9 @@ impl NodeCache {
         &self.cache
     }
 
-    /// Converts a Thing ID to a cache key
-    fn thing_to_key(thing: &Thing) -> String {
-        format!("{}:{}", thing.tb, thing.id)
+    /// Converts a record ID to a cache key
+    fn thing_to_key(thing: &RecordId) -> String {
+        record_id_to_string(thing)
     }
 }
 
@@ -158,7 +159,6 @@ pub fn new_shared_cache(config: CacheConfig) -> SharedNodeCache {
 mod tests {
     use super::*;
     use crate::models::{EmbeddingModel, EmbeddingVector, NodeMetadata};
-    use surrealdb::sql::Id;
 
     fn create_test_node(id: &str) -> FractalNode {
         let embedding = EmbeddingVector::new(vec![0.1; 768], EmbeddingModel::NomicEmbedTextV15);
@@ -171,10 +171,7 @@ mod tests {
             NodeMetadata::default(),
         );
 
-        node.id = Some(Thing {
-            tb: "nodes".to_string(),
-            id: Id::String(id.to_string()),
-        });
+        node.id = Some(RecordId::new("nodes", id));
 
         node
     }
@@ -190,10 +187,7 @@ mod tests {
         assert_eq!(cache.len(), 1);
         assert!(!cache.is_empty());
 
-        let id = Thing {
-            tb: "nodes".to_string(),
-            id: Id::String("1".to_string()),
-        };
+        let id = RecordId::new("nodes", "1");
         assert!(cache.contains(&id));
 
         let retrieved = cache.get(&id).unwrap();
@@ -236,10 +230,7 @@ mod tests {
         let node = create_test_node("1");
         cache.put(&node);
 
-        let id = Thing {
-            tb: "nodes".to_string(),
-            id: Id::String("1".to_string()),
-        };
+        let id = RecordId::new("nodes", "1");
 
         let removed = cache.remove(&id);
         assert!(removed.is_some());
@@ -266,19 +257,13 @@ mod tests {
         let node = create_test_node("1");
         cache.put(&node);
 
-        let id = Thing {
-            tb: "nodes".to_string(),
-            id: Id::String("1".to_string()),
-        };
+        let id = RecordId::new("nodes", "1");
 
         // Hit
         cache.get(&id);
 
         // Miss
-        let missing_id = Thing {
-            tb: "nodes".to_string(),
-            id: Id::String("999".to_string()),
-        };
+        let missing_id = RecordId::new("nodes", "999");
         cache.get(&missing_id);
 
         let metrics = cache.metrics();
@@ -298,16 +283,10 @@ mod tests {
         // Should have evicted the first node
         assert_eq!(cache.len(), 3);
 
-        let id1 = Thing {
-            tb: "nodes".to_string(),
-            id: Id::String("1".to_string()),
-        };
+        let id1 = RecordId::new("nodes", "1");
         assert!(!cache.contains(&id1));
 
-        let id4 = Thing {
-            tb: "nodes".to_string(),
-            id: Id::String("4".to_string()),
-        };
+        let id4 = RecordId::new("nodes", "4");
         assert!(cache.contains(&id4));
     }
 
@@ -319,10 +298,7 @@ mod tests {
 
         // Clone the Arc and verify access
         let cache2 = Arc::clone(&cache);
-        let id = Thing {
-            tb: "nodes".to_string(),
-            id: Id::String("1".to_string()),
-        };
+        let id = RecordId::new("nodes", "1");
         assert!(cache2.get(&id).is_some());
     }
 }

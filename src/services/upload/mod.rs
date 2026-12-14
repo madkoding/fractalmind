@@ -558,18 +558,18 @@ impl UploadSessionManager {
         let chunks_json = serde_json::to_string(&session.chunks_received)?;
 
         db.query(query)
-            .bind(("upload_id", &session.upload_id))
-            .bind(("filename", &session.filename))
+            .bind(("upload_id", session.upload_id.clone()))
+            .bind(("filename", session.filename.clone()))
             .bind(("total_size", session.total_size as i64))
             .bind(("chunk_size", session.chunk_size as i64))
             .bind(("total_chunks", session.total_chunks as i64))
             .bind(("chunks_received", chunks_json))
             .bind(("status", session.status.as_str()))
-            .bind(("temp_path", &session.temp_path))
-            .bind(("model_id", &session.model_id))
+            .bind(("temp_path", session.temp_path.clone()))
+            .bind(("model_id", session.model_id.clone()))
             .bind(("upload_progress", session.upload_progress))
             .bind(("conversion_progress", session.conversion_progress))
-            .bind(("current_phase", &session.current_phase))
+            .bind(("current_phase", session.current_phase.clone()))
             .bind(("created_at", session.created_at))
             .bind(("updated_at", session.updated_at))
             .await

@@ -142,7 +142,7 @@ curl -X POST http://localhost:3000/v1/models/convert \
 
 - Formato GGUF: https://github.com/ggerganov/llama.cpp/blob/master/docs/gguf.md
 - RAPTOR: Recursive Abstractive Processing for Tree-Organized Retrieval
-- SurrealDB MTREE indices: https://surrealdb.com/docs/surrealql/statements/define/indexes
+- SurrealDB HNSW indices: https://surrealdb.com/docs/surrealql/statements/define/indexes
 
 ---
 

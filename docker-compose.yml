@@ -17,9 +17,12 @@ services:
       - fractalmind-network
 
   surrealdb:
-    image: surrealdb/surrealdb:v1.5.6
+    image: surrealdb/surrealdb:v4.1.0
     container_name: fractalmind-db
     restart: "no"
+    # The 4.x image runs as uid 65532; a bind mount keeps the host directory's
+    # owner, so run as root to keep ./data/surrealdb writable.
+    user: root
     ports:
       - "8000:8000"
     command:
@@ -29,13 +32,13 @@ services:
       - --pass=root
       - --bind
       - 0.0.0.0:8000
-      - file:///data/fractalmind.db
+      # SurrealDB 4.x only stores on disk with SurrealKV (file:// is gone).
+      # A 1.x datastore cannot be opened here: see the data migration steps.
+      - surrealkv:///data/fractalmind.surrealkv
     volumes:
       - ./data/surrealdb:/data
-    environment:
-      - SURREAL_PATH=/data
     healthcheck:
-      test: ["CMD", "/surreal", "isready", "--conn", "http://localhost:8000"]
+      test: ["CMD", "/surreal", "isready", "--endpoint", "http://localhost:8000"]
       interval: 10s
       timeout: 5s
       retries: 5

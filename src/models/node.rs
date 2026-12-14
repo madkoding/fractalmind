@@ -2,7 +2,7 @@
 
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
-use surrealdb::sql::Thing;
+use surrealdb::types::RecordId;
 use uuid::Uuid;
 
 use super::embedding::EmbeddingVector;
@@ -133,9 +133,9 @@ impl TryFrom<String> for NodeStatus {
 /// Nodo fractal: unidad fundamental de conocimiento
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct FractalNode {
-    /// Identificador único del nodo (Thing de SurrealDB)
+    /// Identificador único del nodo (RecordId de SurrealDB)
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub id: Option<Thing>,
+    pub id: Option<RecordId>,
 
     /// UUID para referencia externa
     #[serde(with = "uuid_string")]
@@ -238,6 +238,8 @@ pub enum SourceType {
     /// Generado por el sistema (resumen)
     Synthetic,
 }
+
+crate::db::surreal::impl_surreal_value_via_serde!(FractalNode);
 
 impl FractalNode {
     /// Crea un nuevo nodo hoja

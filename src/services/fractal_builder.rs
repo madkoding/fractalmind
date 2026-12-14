@@ -7,11 +7,12 @@ use std::collections::HashMap;
 use std::time::Instant;
 
 use anyhow::{Context, Result};
-use surrealdb::sql::Thing;
+use surrealdb::types::RecordId;
 use tracing::{debug, info, warn};
 
 use crate::db::connection::DatabaseConnection;
 use crate::db::queries::{EdgeRepository, NodeRepository};
+use crate::db::surreal::record_id_to_string;
 use crate::graph::{Raptor, RaptorConfig, RaptorNode, RaptorTree, RaptorTreeNode};
 use crate::models::llm::ModelBrain;
 use crate::models::{FractalEdge, FractalNode, NodeMetadata, SourceType};
@@ -133,7 +134,11 @@ impl<'a> FractalBuilder<'a> {
             .iter()
             .filter_map(|node| {
                 node.id.as_ref().map(|id| {
-                    RaptorNode::new(id.to_string(), node.content.clone(), node.embedding.clone())
+                    RaptorNode::new(
+                        record_id_to_string(id),
+                        node.content.clone(),
+                        node.embedding.clone(),
+                    )
                 })
             })
             .collect();
@@ -202,7 +207,7 @@ impl<'a> FractalBuilder<'a> {
     ) -> Result<(usize, usize, Vec<String>)> {
         let mut parent_count = 0;
         let mut edge_count = 0;
-        let mut cluster_to_node_id: HashMap<String, Thing> = HashMap::new();
+        let mut cluster_to_node_id: HashMap<String, RecordId> = HashMap::new();
         let mut root_ids = Vec::new();
 
         // Map leaf cluster IDs to actual node IDs
@@ -210,7 +215,7 @@ impl<'a> FractalBuilder<'a> {
             if let Some(tree_node) = tree.nodes.get(leaf_id) {
                 // For leaf clusters, members are the actual node IDs
                 if let Some(member_id) = tree_node.members.first() {
-                    // Parse the member_id as a Thing
+                    // Parse the member_id as a record id
                     if let Ok(thing) = self.parse_thing(member_id) {
                         cluster_to_node_id.insert(leaf_id.clone(), thing);
                     }
@@ -272,7 +277,7 @@ impl<'a> FractalBuilder<'a> {
 
                 // Track root nodes
                 if tree.roots.contains(cluster_id) {
-                    root_ids.push(parent_id.to_string());
+                    root_ids.push(record_id_to_string(&parent_id));
                 }
             }
         }
@@ -286,18 +291,18 @@ impl<'a> FractalBuilder<'a> {
         Ok((parent_count, edge_count, root_ids))
     }
 
-    /// Parses a string as a SurrealDB Thing
-    fn parse_thing(&self, id: &str) -> Result<Thing> {
+    /// Parses a string as a SurrealDB record id
+    fn parse_thing(&self, id: &str) -> Result<RecordId> {
         // Handle both "table:id" format and raw IDs
         if id.contains(':') {
             let parts: Vec<&str> = id.split(':').collect();
             if parts.len() == 2 {
-                Ok(Thing::from((parts[0].to_string(), parts[1].to_string())))
+                Ok(RecordId::new(parts[0], parts[1]))
             } else {
-                Ok(Thing::from(("nodes".to_string(), id.to_string())))
+                Ok(RecordId::new("nodes", id))
             }
         } else {
-            Ok(Thing::from(("nodes".to_string(), id.to_string())))
+            Ok(RecordId::new("nodes", id))
         }
     }
 
@@ -399,7 +404,7 @@ impl<'a> FractalBuilder<'a> {
     async fn create_sibling_edges(
         &self,
         tree: &RaptorTree,
-        cluster_to_node_id: &HashMap<String, Thing>,
+        cluster_to_node_id: &HashMap<String, RecordId>,
         edge_repo: &EdgeRepository<'_>,
     ) -> Result<usize> {
         let mut edge_count = 0;

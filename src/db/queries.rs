@@ -4,7 +4,7 @@ use super::connection::DatabaseConnection;
 use crate::models::llm::fractal_model::{FractalModel, FractalModelNode, FractalModelStatus};
 use crate::models::{FractalEdge, FractalNode, NodeStatus};
 use anyhow::{Context, Result};
-use surrealdb::sql::Thing;
+use surrealdb::types::{RecordId, SurrealValue};
 
 /// Información de namespace
 #[derive(Debug, Clone)]
@@ -25,15 +25,13 @@ impl<'a> NodeRepository<'a> {
     }
 
     /// Crea un nuevo nodo
-    pub async fn create(&self, node: &FractalNode) -> Result<Thing> {
-        let result = self.db.create("nodes").content(node).await;
+    pub async fn create(&self, node: &FractalNode) -> Result<RecordId> {
+        let result = self.db.create("nodes").content(node.clone()).await;
 
         match result {
             Ok(created) => {
-                let nodes: Vec<FractalNode> = created;
-                nodes
-                    .first()
-                    .and_then(|n| n.id.clone())
+                let node: Option<FractalNode> = created;
+                node.and_then(|n| n.id)
                     .context("Failed to get created node ID")
             }
             Err(e) => {
@@ -44,7 +42,7 @@ impl<'a> NodeRepository<'a> {
     }
 
     /// Obtiene un nodo por ID
-    pub async fn get_by_id(&self, id: &Thing) -> Result<Option<FractalNode>> {
+    pub async fn get_by_id(&self, id: &RecordId) -> Result<Option<FractalNode>> {
         let node: Option<FractalNode> = self
             .db
             .select(id)
@@ -90,11 +88,11 @@ impl<'a> NodeRepository<'a> {
     }
 
     /// Actualiza un nodo
-    pub async fn update(&self, id: &Thing, node: &FractalNode) -> Result<()> {
+    pub async fn update(&self, id: &RecordId, node: &FractalNode) -> Result<()> {
         let _: Option<FractalNode> = self
             .db
             .update(id)
-            .content(node)
+            .content(node.clone())
             .await
             .context("Failed to update node")?;
 
@@ -102,7 +100,7 @@ impl<'a> NodeRepository<'a> {
     }
 
     /// Elimina un nodo
-    pub async fn delete(&self, id: &Thing) -> Result<()> {
+    pub async fn delete(&self, id: &RecordId) -> Result<()> {
         let _: Option<FractalNode> = self.db.delete(id).await.context("Failed to delete node")?;
 
         Ok(())
@@ -127,7 +125,7 @@ impl<'a> NodeRepository<'a> {
         let mut result = self
             .db
             .query(query)
-            .bind(("query_vector", query_vector))
+            .bind(("query_vector", query_vector.to_vec()))
             .bind(("namespace", namespace))
             .bind(("limit", limit))
             .await
@@ -137,12 +135,13 @@ impl<'a> NodeRepository<'a> {
             .context("Failed to search similar nodes")?;
 
         // Parse results
-        #[derive(serde::Deserialize)]
+        #[derive(serde::Serialize, serde::Deserialize)]
         struct NodeWithSimilarity {
             #[serde(flatten)]
             node: FractalNode,
             similarity: f32,
         }
+        crate::db::surreal::impl_surreal_value_via_serde!(NodeWithSimilarity);
 
         let results: Vec<NodeWithSimilarity> = result.take(0)?;
         let nodes_with_scores = results
@@ -195,7 +194,7 @@ impl<'a> NodeRepository<'a> {
             .await
             .context("Failed to count all nodes")?;
 
-        #[derive(serde::Deserialize)]
+        #[derive(SurrealValue)]
         struct CountResult {
             count: u64,
         }
@@ -214,7 +213,7 @@ impl<'a> NodeRepository<'a> {
             .await
             .context("Failed to count nodes by namespace")?;
 
-        #[derive(serde::Deserialize)]
+        #[derive(SurrealValue)]
         struct CountResult {
             count: u64,
         }
@@ -232,7 +231,7 @@ impl<'a> NodeRepository<'a> {
             .await
             .context("Failed to count edges")?;
 
-        #[derive(serde::Deserialize)]
+        #[derive(SurrealValue)]
         struct CountResult {
             count: u64,
         }
@@ -255,7 +254,7 @@ impl<'a> NodeRepository<'a> {
             .await
             .context("Failed to get namespaces")?;
 
-        #[derive(serde::Deserialize)]
+        #[derive(SurrealValue)]
         struct NamespaceGroup {
             namespace: String,
             node_count: u64,
@@ -294,7 +293,7 @@ impl<'a> NodeRepository<'a> {
             .await
             .context("Failed to count edges by namespace")?;
 
-        #[derive(serde::Deserialize)]
+        #[derive(SurrealValue)]
         struct CountResult {
             count: u64,
         }
@@ -320,7 +319,7 @@ impl<'a> NodeRepository<'a> {
             .await
             .context("Failed to count nodes by status")?;
 
-        #[derive(serde::Deserialize)]
+        #[derive(SurrealValue)]
         struct CountResult {
             count: u64,
         }
@@ -341,15 +340,13 @@ impl<'a> EdgeRepository<'a> {
     }
 
     /// Crea una nueva arista
-    pub async fn create(&self, edge: &FractalEdge) -> Result<Thing> {
-        let result = self.db.create("edges").content(edge).await;
+    pub async fn create(&self, edge: &FractalEdge) -> Result<RecordId> {
+        let result = self.db.create("edges").content(edge.clone()).await;
 
         match result {
             Ok(created) => {
-                let edges: Vec<FractalEdge> = created;
-                edges
-                    .first()
-                    .and_then(|e| e.id.clone())
+                let edge: Option<FractalEdge> = created;
+                edge.and_then(|e| e.id)
                     .context("Failed to get created edge ID")
             }
             Err(e) => {
@@ -366,12 +363,12 @@ impl<'a> EdgeRepository<'a> {
     }
 
     /// Obtiene aristas salientes de un nodo
-    pub async fn get_outgoing(&self, from: &Thing) -> Result<Vec<FractalEdge>> {
+    pub async fn get_outgoing(&self, from: &RecordId) -> Result<Vec<FractalEdge>> {
         let query = "SELECT * FROM edges WHERE from = $from";
         let mut result = self
             .db
             .query(query)
-            .bind(("from", from))
+            .bind(("from", from.clone()))
             .await
             .context("Failed to get outgoing edges")?;
 
@@ -380,12 +377,12 @@ impl<'a> EdgeRepository<'a> {
     }
 
     /// Obtiene aristas entrantes a un nodo
-    pub async fn get_incoming(&self, to: &Thing) -> Result<Vec<FractalEdge>> {
+    pub async fn get_incoming(&self, to: &RecordId) -> Result<Vec<FractalEdge>> {
         let query = "SELECT * FROM edges WHERE to = $to";
         let mut result = self
             .db
             .query(query)
-            .bind(("to", to))
+            .bind(("to", to.clone()))
             .await
             .context("Failed to get incoming edges")?;
 
@@ -394,7 +391,7 @@ impl<'a> EdgeRepository<'a> {
     }
 
     /// Elimina una arista
-    pub async fn delete(&self, id: &Thing) -> Result<()> {
+    pub async fn delete(&self, id: &RecordId) -> Result<()> {
         let _: Option<FractalEdge> = self.db.delete(id).await.context("Failed to delete edge")?;
 
         Ok(())
@@ -409,7 +406,7 @@ impl<'a> EdgeRepository<'a> {
             .await
             .context("Failed to count edges")?;
 
-        #[derive(serde::Deserialize)]
+        #[derive(SurrealValue)]
         struct CountResult {
             count: u64,
         }
@@ -428,7 +425,7 @@ impl<'a> EdgeRepository<'a> {
             .await
             .context("Failed to count edges by type")?;
 
-        #[derive(serde::Deserialize)]
+        #[derive(SurrealValue)]
         struct CountResult {
             count: u64,
         }
@@ -461,7 +458,7 @@ impl<'a> FractalModelRepository<'a> {
             .unwrap_or(&model.id);
 
         let query = r#"
-            CREATE type::thing("fractal_models", $id) SET
+            CREATE type::record("fractal_models", $id) SET
                 name = $name,
                 architecture = $architecture,
                 root_node_id = $root_node_id,
@@ -487,17 +484,17 @@ impl<'a> FractalModelRepository<'a> {
             .db
             .query(query)
             .bind(("id", id_part))
-            .bind(("name", &model.name))
-            .bind(("architecture", &model.architecture))
-            .bind(("root_node_id", &model.root_node_id))
+            .bind(("name", model.name.clone()))
+            .bind(("architecture", model.architecture.clone()))
+            .bind(("root_node_id", model.root_node_id.clone()))
             .bind(("status", status_str))
-            .bind(("file_path", &model.file_path))
+            .bind(("file_path", model.file_path.clone()))
             .bind(("file_size", model.file_size as i64))
             .bind(("conversion_progress", model.conversion_progress))
-            .bind(("conversion_phase", &model.conversion_phase))
+            .bind(("conversion_phase", model.conversion_phase.clone()))
             .bind(("created_at", model.created_at.to_rfc3339()))
             .bind(("updated_at", model.updated_at.to_rfc3339()))
-            .bind(("metadata", &model.metadata))
+            .bind(("metadata", model.metadata.clone()))
             .await
             .context("Failed to create fractal model")?;
 
@@ -510,7 +507,7 @@ impl<'a> FractalModelRepository<'a> {
         // Extract just the ID part without the table prefix
         let id_part = id.strip_prefix("fractal_models:").unwrap_or(id);
 
-        let query = "SELECT * FROM type::thing(\"fractal_models\", $id)";
+        let query = "SELECT * FROM type::record(\"fractal_models\", $id)";
         let mut result = self
             .db
             .query(query)
@@ -571,7 +568,7 @@ impl<'a> FractalModelRepository<'a> {
         let id_part = id.strip_prefix("fractal_models:").unwrap_or(id);
 
         let query = r#"
-            UPDATE type::thing("fractal_models", $id) SET 
+            UPDATE type::record("fractal_models", $id) SET 
                 status = $status,
                 updated_at = time::now()
         "#;
@@ -597,7 +594,7 @@ impl<'a> FractalModelRepository<'a> {
         let id_part = id.strip_prefix("fractal_models:").unwrap_or(id);
 
         let query = r#"
-            UPDATE type::thing("fractal_models", $id) SET 
+            UPDATE type::record("fractal_models", $id) SET 
                 conversion_progress = $progress,
                 conversion_phase = $phase,
                 updated_at = time::now()
@@ -624,7 +621,7 @@ impl<'a> FractalModelRepository<'a> {
         let id_part = id.strip_prefix("fractal_models:").unwrap_or(id);
 
         let query = r#"
-            UPDATE type::thing("fractal_models", $id) SET 
+            UPDATE type::record("fractal_models", $id) SET 
                 architecture = $architecture,
                 updated_at = time::now()
         "#;
@@ -632,7 +629,7 @@ impl<'a> FractalModelRepository<'a> {
         self.db
             .query(query)
             .bind(("id", id_part))
-            .bind(("architecture", architecture))
+            .bind(("architecture", architecture.clone()))
             .await
             .context("Failed to update model architecture")?;
 
@@ -645,7 +642,7 @@ impl<'a> FractalModelRepository<'a> {
         let id_part = id.strip_prefix("fractal_models:").unwrap_or(id);
 
         let query = r#"
-            UPDATE type::thing("fractal_models", $id) SET 
+            UPDATE type::record("fractal_models", $id) SET 
                 root_node_id = $root_node_id,
                 updated_at = time::now()
         "#;
@@ -668,8 +665,8 @@ impl<'a> FractalModelRepository<'a> {
         // Extract just the ID part without the table prefix
         let id_part = id.strip_prefix("fractal_models:").unwrap_or(id);
 
-        // Delete from database using type::thing
-        let query = "DELETE type::thing(\"fractal_models\", $id)";
+        // Delete from database using type::record
+        let query = "DELETE type::record(\"fractal_models\", $id)";
         self.db
             .query(query)
             .bind(("id", id_part))
@@ -717,11 +714,11 @@ impl<'a> FractalModelNodeRepository<'a> {
         let mut result = self
             .db
             .query(query)
-            .bind(("model_id", &node.model_id))
-            .bind(("embedding", &node.embedding))
-            .bind(("layer_info", &node.layer_info))
-            .bind(("parent_id", &node.parent_id))
-            .bind(("children_ids", &node.children_ids))
+            .bind(("model_id", node.model_id.clone()))
+            .bind(("embedding", node.embedding.clone()))
+            .bind(("layer_info", node.layer_info.clone()))
+            .bind(("parent_id", node.parent_id.clone()))
+            .bind(("children_ids", node.children_ids.clone()))
             .bind(("level", node.level as i64))
             .await
             .context("Failed to create fractal model node")?;
@@ -814,18 +811,19 @@ impl<'a> FractalModelNodeRepository<'a> {
         let mut result = self
             .db
             .query(query)
-            .bind(("embedding", embedding))
+            .bind(("embedding", embedding.to_vec()))
             .bind(("model_id", model_id))
             .bind(("limit", limit))
             .await
             .context("Failed to search similar nodes")?;
 
-        #[derive(serde::Deserialize)]
+        #[derive(serde::Serialize, serde::Deserialize)]
         struct NodeWithSimilarity {
             #[serde(flatten)]
             node: FractalModelNode,
             similarity: f32,
         }
+        crate::db::surreal::impl_surreal_value_via_serde!(NodeWithSimilarity);
 
         let results: Vec<NodeWithSimilarity> = result.take(0)?;
         let nodes_with_scores = results
@@ -853,7 +851,7 @@ impl<'a> FractalModelNodeRepository<'a> {
             .await
             .context("Failed to count by level")?;
 
-        #[derive(serde::Deserialize)]
+        #[derive(SurrealValue)]
         struct LevelCount {
             level: u32,
             count: usize,

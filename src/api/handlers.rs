@@ -25,7 +25,9 @@ use crate::cache::{EmbeddingCache, NodeCache};
 use crate::db::connection::DatabaseConnection;
 use crate::models::llm::ModelBrain;
 use crate::models::{EmbeddingVector, FractalEdge, FractalNode, NodeMetadata, NodeStatus};
-use surrealdb::sql::Thing;
+use surrealdb::types::RecordId;
+
+use crate::db::surreal::record_id_to_string;
 
 use super::error::{ApiError, ApiErrorCode, ApiResult};
 use super::progress::ProgressTracker;
@@ -356,8 +358,8 @@ pub async fn ingest(
     let node_id = node_repo
         .create(&node)
         .await
-        .map_err(|e| ApiError::DatabaseError(format!("Failed to create node: {}", e)))?
-        .to_string();
+        .map_err(|e| ApiError::DatabaseError(format!("Failed to create node: {}", e)))?;
+    let node_id = record_id_to_string(&node_id);
 
     // Auto-build fractal structure
     let config = crate::services::FractalBuilderConfig::new()
@@ -662,7 +664,7 @@ pub async fn ingest_file(
                     e
                 ))
             })?;
-            created.to_string()
+            record_id_to_string(&created)
         };
 
         created_node_ids.push(node_id);
@@ -800,8 +802,8 @@ pub async fn remember(
     let node_id = node_repo
         .create(&node)
         .await
-        .map_err(|e| ApiError::DatabaseError(format!("Failed to create memory node: {}", e)))?
-        .to_string();
+        .map_err(|e| ApiError::DatabaseError(format!("Failed to create memory node: {}", e)))?;
+    let node_id = record_id_to_string(&node_id);
 
     debug!("Episodic memory created with ID: {}", node_id);
 
@@ -817,7 +819,7 @@ pub async fn remember(
                     Ok(Some(_related_node)) => {
                         // Node exists, create the edge
                         let edge = FractalEdge::new_semantic(
-                            Thing::from(("nodes".to_string(), node_id.clone())),
+                            RecordId::new("nodes", node_id.clone()),
                             related_thing,
                             0.8,
                         );
@@ -945,7 +947,11 @@ pub async fn ask(
             .filter(|(_, similarity)| *similarity >= threshold)
             .take(max_results)
             .map(|(node, similarity)| SearchResult {
-                node_id: node.id.as_ref().map(|t| t.to_string()).unwrap_or_default(),
+                node_id: node
+                    .id
+                    .as_ref()
+                    .map(record_id_to_string)
+                    .unwrap_or_default(),
                 content: node.content,
                 similarity,
                 namespace: node.namespace,
@@ -1520,7 +1526,11 @@ pub async fn search(
             .filter(|(_, similarity)| *similarity >= threshold)
             .take(limit)
             .map(|(node, similarity)| SearchResult {
-                node_id: node.id.as_ref().map(|t| t.to_string()).unwrap_or_default(),
+                node_id: node
+                    .id
+                    .as_ref()
+                    .map(record_id_to_string)
+                    .unwrap_or_default(),
                 content: node.content,
                 similarity,
                 namespace: node.namespace,
@@ -1560,7 +1570,7 @@ async fn check_fractal_structure(db: &DatabaseConnection) -> bool {
     let query = "SELECT count() as cnt FROM edges LIMIT 1";
     match db.query(query).await {
         Ok(mut result) => {
-            #[derive(serde::Deserialize)]
+            #[derive(surrealdb::types::SurrealValue)]
             struct CountResult {
                 cnt: i64,
             }
@@ -1599,7 +1609,11 @@ async fn navigate_with_sssp(
 
     // Add initial nodes to graph
     for (node, similarity) in &filtered {
-        let node_id = node.id.as_ref().map(|t| t.to_string()).unwrap_or_default();
+        let node_id = node
+            .id
+            .as_ref()
+            .map(record_id_to_string)
+            .unwrap_or_default();
         if node_id.is_empty() {
             continue;
         }
@@ -1616,7 +1630,7 @@ async fn navigate_with_sssp(
             // Get incoming edges (from parents)
             if let Ok(incoming) = edge_repo.get_incoming(node_id).await {
                 for edge in incoming {
-                    let parent_id = edge.from.to_string();
+                    let parent_id = record_id_to_string(&edge.from);
                     if !explored_nodes.contains(&parent_id) {
                         // Fetch parent node
                         if let Ok(Some(parent)) = node_repo.get_by_id(&edge.from).await {
@@ -1639,7 +1653,7 @@ async fn navigate_with_sssp(
         if let Some(thing) = parse_thing_from_string(node_id) {
             if let Ok(outgoing) = edge_repo.get_outgoing(&thing).await {
                 for edge in outgoing {
-                    let to_id = edge.to.to_string();
+                    let to_id = record_id_to_string(&edge.to);
                     if explored_nodes.contains(&to_id) {
                         if let Some(gn) = graph.get_mut(node_id) {
                             gn.add_edge(to_id, edge.similarity);
@@ -1659,13 +1673,13 @@ async fn navigate_with_sssp(
             .iter()
             .filter(|(n, _)| n.node_type == crate::models::NodeType::Leaf)
             .max_by(|a, b| a.1.partial_cmp(&b.1).unwrap_or(std::cmp::Ordering::Equal))
-            .map(|(n, _)| n.id.as_ref().map(|t| t.to_string()).unwrap_or_default());
+            .map(|(n, _)| n.id.as_ref().map(record_id_to_string).unwrap_or_default());
 
         // Fallback to first filtered node if no leaf found
         let start_id: Option<String> = best_start.or_else(|| {
             filtered
                 .first()
-                .and_then(|(n, _)| n.id.as_ref().map(|t| t.to_string()))
+                .and_then(|(n, _)| n.id.as_ref().map(record_id_to_string))
         });
 
         if let Some(start_id) = start_id {
@@ -1735,7 +1749,11 @@ async fn navigate_with_sssp(
         .into_iter()
         .take(limit)
         .map(|(node, similarity)| SearchResult {
-            node_id: node.id.as_ref().map(|t| t.to_string()).unwrap_or_default(),
+            node_id: node
+                .id
+                .as_ref()
+                .map(record_id_to_string)
+                .unwrap_or_default(),
             content: node.content,
             similarity,
             namespace: node.namespace,
@@ -1752,23 +1770,17 @@ async fn navigate_with_sssp(
     (results, false)
 }
 
-/// Parse a string ID into a SurrealDB Thing
-pub fn parse_thing_from_string(id: &str) -> Option<surrealdb::sql::Thing> {
+/// Parse a string ID into a SurrealDB record id
+pub fn parse_thing_from_string(id: &str) -> Option<RecordId> {
     if id.contains(':') {
         let parts: Vec<&str> = id.split(':').collect();
         if parts.len() == 2 {
-            Some(surrealdb::sql::Thing::from((
-                parts[0].to_string(),
-                parts[1].to_string(),
-            )))
+            Some(RecordId::new(parts[0], parts[1]))
         } else {
             None
         }
     } else {
-        Some(surrealdb::sql::Thing::from((
-            "nodes".to_string(),
-            id.to_string(),
-        )))
+        Some(RecordId::new("nodes", id))
     }
 }
 

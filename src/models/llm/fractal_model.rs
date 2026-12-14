@@ -4,7 +4,8 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Deserializer, Serialize};
 use uuid::Uuid;
 
-/// Deserializa un ID de SurrealDB que puede venir como string o como objeto Thing
+/// Deserializa un ID de SurrealDB que puede venir como string o como objeto
+/// `RecordId` (`{table, key}` en SurrealDB 4.x, `{tb, id}` en 1.x)
 fn deserialize_surreal_id<'de, D>(deserializer: D) -> Result<String, D::Error>
 where
     D: Deserializer<'de>,
@@ -17,7 +18,7 @@ where
         type Value = String;
 
         fn expecting(&self, formatter: &mut std::fmt::Formatter) -> std::fmt::Result {
-            formatter.write_str("a string or SurrealDB Thing")
+            formatter.write_str("a string or SurrealDB record id")
         }
 
         fn visit_str<E>(self, value: &str) -> Result<String, E>
@@ -36,8 +37,8 @@ where
 
             while let Some(key) = map.next_key::<String>()? {
                 match key.as_str() {
-                    "tb" => tb = Some(map.next_value()?),
-                    "id" => id = Some(map.next_value()?),
+                    "table" | "tb" => tb = Some(map.next_value()?),
+                    "key" | "id" => id = Some(map.next_value()?),
                     _ => {
                         let _: serde_json::Value = map.next_value()?;
                     }
@@ -70,14 +71,18 @@ where
     Ok(value.filter(|s| s != "NONE" && !s.is_empty()))
 }
 
-/// Deserializa datetime que puede venir como string ISO
+/// Deserializa datetime que puede venir como string ISO o como datetime nativo
+/// de SurrealDB (que llega como string ISO al leerlo como valor genérico)
 fn deserialize_datetime<'de, D>(deserializer: D) -> Result<DateTime<Utc>, D::Error>
 where
     D: Deserializer<'de>,
 {
     use serde::de::Error;
 
-    let s: String = String::deserialize(deserializer)?;
+    let s = match serde_json::Value::deserialize(deserializer)? {
+        serde_json::Value::String(s) => s,
+        other => return Err(D::Error::custom(format!("Invalid datetime: {}", other))),
+    };
     DateTime::parse_from_rfc3339(&s)
         .map(|dt| dt.with_timezone(&Utc))
         .map_err(|e| D::Error::custom(format!("Invalid datetime: {}", e)))
@@ -203,6 +208,8 @@ impl FractalModel {
     }
 }
 
+crate::db::surreal::impl_surreal_value_via_serde!(FractalModel, ModelArchitecture);
+
 /// Nodo del grafo fractal de un modelo
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct FractalModelNode {
@@ -234,6 +241,8 @@ pub struct LayerInfo {
     /// Metadatos adicionales
     pub metadata: serde_json::Value,
 }
+
+crate::db::surreal::impl_surreal_value_via_serde!(FractalModelNode, LayerInfo);
 
 impl FractalModelNode {
     /// Crea un nuevo nodo fractal
