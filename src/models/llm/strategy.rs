@@ -13,6 +13,7 @@ use tokio::sync::RwLock;
 use super::traits_llm::{ChatMessage, ChatResponse, ChatRole, EmbeddingResponse};
 use crate::db::connection::DatabaseConnection;
 use crate::db::queries::{EdgeRepository, NodeRepository};
+use crate::db::surreal::record_id_to_string;
 use crate::graph::{GraphNode, Sssp};
 
 // ============================================================================
@@ -210,7 +211,7 @@ impl FractalModelStrategy {
 
         for (node, _similarity) in &results {
             if let Some(id) = &node.id {
-                let id_str = id.to_string();
+                let id_str = record_id_to_string(id);
                 let graph_node = GraphNode::new(id_str.clone(), node.namespace.clone());
                 graph.insert(id_str.clone(), graph_node);
                 node_contents.insert(id_str, node.content.clone());
@@ -222,8 +223,8 @@ impl FractalModelStrategy {
             if let Some(id) = &node.id {
                 if let Ok(outgoing) = edge_repo.get_outgoing(id).await {
                     for edge in outgoing {
-                        let to_id = edge.to.to_string();
-                        if let Some(gn) = graph.get_mut(&id.to_string()) {
+                        let to_id = record_id_to_string(&edge.to);
+                        if let Some(gn) = graph.get_mut(&record_id_to_string(id)) {
                             gn.add_edge(to_id, edge.similarity);
                         }
                     }
@@ -236,7 +237,7 @@ impl FractalModelStrategy {
             let start_node = results
                 .first()
                 .and_then(|(n, _)| n.id.as_ref())
-                .map(|id| id.to_string())
+                .map(record_id_to_string)
                 .unwrap_or_default();
 
             if !start_node.is_empty() {
@@ -247,7 +248,9 @@ impl FractalModelStrategy {
                     .map(|id| {
                         let base_sim = results
                             .iter()
-                            .find(|(n, _)| n.id.as_ref().map(|i| i.to_string()) == Some(id.clone()))
+                            .find(|(n, _)| {
+                                n.id.as_ref().map(record_id_to_string) == Some(id.clone())
+                            })
                             .map(|(_, s)| *s)
                             .unwrap_or(0.5);
 

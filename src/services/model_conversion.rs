@@ -827,7 +827,7 @@ impl ModelConversionService {
             .unwrap_or(&model.id);
 
         let query = r#"
-            UPDATE type::thing("fractal_models", $id) SET
+            UPDATE type::record("fractal_models", $id) SET
                 name = $name,
                 architecture = $architecture,
                 root_node_id = $root_node_id,
@@ -865,7 +865,7 @@ impl ModelConversionService {
             .unwrap_or(&model.id);
 
         let query = r#"
-            CREATE type::thing("fractal_models", $id) SET
+            CREATE type::record("fractal_models", $id) SET
                 name = $name,
                 architecture = $architecture,
                 root_node_id = $root_node_id,
@@ -912,7 +912,7 @@ impl ModelConversionService {
 
     pub async fn get_model(&self, model_id: &str) -> Result<Option<FractalModel>> {
         let id_part = model_id.strip_prefix("fractal_models:").unwrap_or(model_id);
-        let query = "SELECT * FROM type::thing(\"fractal_models\", $id)";
+        let query = "SELECT * FROM type::record(\"fractal_models\", $id)";
 
         let mut response = self
             .db
@@ -941,7 +941,7 @@ impl ModelConversionService {
             .await?;
 
         let id_part = model_id.strip_prefix("fractal_models:").unwrap_or(model_id);
-        let delete_model_query = "DELETE type::thing(\"fractal_models\", $id)";
+        let delete_model_query = "DELETE type::record(\"fractal_models\", $id)";
         self.db
             .query(delete_model_query)
             .bind(("id", id_part))

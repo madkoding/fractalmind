@@ -61,8 +61,8 @@ pub async fn connect_db(config: &DbConfig) -> Result<DatabaseConnection> {
 
     // Autenticación
     db.signin(Root {
-        username: &config.username,
-        password: &config.password,
+        username: config.username.clone(),
+        password: config.password.clone(),
     })
     .await
     .context("Failed to authenticate with SurrealDB")?;

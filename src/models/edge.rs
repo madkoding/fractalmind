@@ -2,7 +2,7 @@
 
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
-use surrealdb::sql::Thing;
+use surrealdb::types::RecordId;
 
 /// Tipo de relación entre nodos
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -27,13 +27,13 @@ pub enum EdgeType {
 pub struct FractalEdge {
     /// Identificador único de la arista
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub id: Option<Thing>,
+    pub id: Option<RecordId>,
 
     /// Nodo origen
-    pub from: Thing,
+    pub from: RecordId,
 
     /// Nodo destino
-    pub to: Thing,
+    pub to: RecordId,
 
     /// Tipo de relación
     pub edge_type: EdgeType,
@@ -56,9 +56,11 @@ pub struct FractalEdge {
     pub updated_at: DateTime<Utc>,
 }
 
+crate::db::surreal::impl_surreal_value_via_serde!(FractalEdge);
+
 impl FractalEdge {
     /// Crea una nueva arista padre-hijo
-    pub fn new_parent_child(from: Thing, to: Thing, similarity: f32) -> Self {
+    pub fn new_parent_child(from: RecordId, to: RecordId, similarity: f32) -> Self {
         let weight = if similarity > 0.0 {
             1.0 / similarity
         } else {
@@ -79,7 +81,7 @@ impl FractalEdge {
     }
 
     /// Crea una arista semántica entre nodos del mismo nivel
-    pub fn new_semantic(from: Thing, to: Thing, similarity: f32) -> Self {
+    pub fn new_semantic(from: RecordId, to: RecordId, similarity: f32) -> Self {
         let weight = if similarity > 0.0 {
             1.0 / similarity
         } else {
@@ -100,7 +102,12 @@ impl FractalEdge {
     }
 
     /// Crea una arista cross-namespace (personal ↔ global)
-    pub fn new_cross_namespace(from: Thing, to: Thing, similarity: f32, confidence: f32) -> Self {
+    pub fn new_cross_namespace(
+        from: RecordId,
+        to: RecordId,
+        similarity: f32,
+        confidence: f32,
+    ) -> Self {
         let weight = if similarity > 0.0 {
             1.0 / similarity
         } else {
@@ -145,7 +152,7 @@ impl FractalEdge {
 #[derive(Debug, Clone)]
 pub struct GraphPath {
     /// Nodos en el camino (ordenados)
-    pub nodes: Vec<Thing>,
+    pub nodes: Vec<RecordId>,
 
     /// Aristas en el camino
     pub edges: Vec<FractalEdge>,
@@ -168,7 +175,7 @@ impl GraphPath {
     }
 
     /// Agrega una arista al camino
-    pub fn add_edge(&mut self, edge: FractalEdge, target_node: Thing) {
+    pub fn add_edge(&mut self, edge: FractalEdge, target_node: RecordId) {
         self.total_cost += edge.weight;
         self.edges.push(edge);
         self.nodes.push(target_node);
@@ -201,11 +208,8 @@ impl Default for GraphPath {
 mod tests {
     use super::*;
 
-    fn create_test_thing(id: &str) -> Thing {
-        Thing {
-            tb: "nodes".to_string(),
-            id: surrealdb::sql::Id::String(id.to_string()),
-        }
+    fn create_test_thing(id: &str) -> RecordId {
+        RecordId::new("nodes", id)
     }
 
     #[test]
