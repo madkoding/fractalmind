@@ -6,7 +6,7 @@
 
 use anyhow::{Context, Result};
 use async_trait::async_trait;
-use fastembed::{EmbeddingModel as FastEmbedModel, InitOptions, TextEmbedding};
+use fastembed::{EmbeddingModel as FastEmbedModel, TextEmbedding, TextInitOptions};
 use std::sync::Arc;
 use std::time::Instant;
 use tokio::sync::RwLock;
@@ -39,7 +39,7 @@ impl FastEmbedProvider {
         let fastembed_model = Self::map_model(&config.model)?;
         let dimension = config.model.dimension();
 
-        let mut init_options = InitOptions::new(fastembed_model);
+        let mut init_options = TextInitOptions::new(fastembed_model);
 
         if let Some(ref cache_dir) = config.cache_dir {
             init_options = init_options.with_cache_dir(cache_dir.into());
@@ -97,7 +97,7 @@ impl EmbeddingProvider for FastEmbedProvider {
 
         debug!("Generating embedding for text ({} chars)", text.len());
 
-        let model_lock = self.model.read().await;
+        let mut model_lock = self.model.write().await;
         let embeddings = model_lock
             .embed(vec![text_owned], None)
             .context("Failed to generate embedding")?;
@@ -145,9 +145,9 @@ impl EmbeddingProvider for FastEmbedProvider {
 
         // Process in batches
         for chunk in texts.chunks(batch_size) {
-            let model_lock = self.model.read().await;
+            let mut model_lock = self.model.write().await;
             let embeddings = model_lock
-                .embed(chunk.to_vec(), None)
+                .embed(chunk, None)
                 .context("Failed to generate batch embeddings")?;
 
             for mut vector in embeddings {
