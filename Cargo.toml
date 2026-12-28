@@ -29,7 +29,11 @@ serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"
 
 # Embeddings & Vector Search
+<<<<<<< Updated upstream
 fastembed = { version = "8.0", default-features = false, features = ["online"], optional = true }
+=======
+fastembed = { version = "8.0", default-features = false, features = ["online", "onnx", "onig", "ort-download-binaries"], optional = true }
+>>>>>>> Stashed changes
 ndarray = "0.17"
 
 # Graph Algorithms

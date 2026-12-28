@@ -2,6 +2,8 @@
 
 #![allow(dead_code)]
 
+#[cfg(feature = "embeddings")]
+use anyhow::Context;
 use anyhow::Result;
 use std::sync::Arc;
 use tracing::{debug, info, warn};
